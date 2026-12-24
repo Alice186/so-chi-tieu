@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Sổ chi tiêu</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sổ chi tiêu">
+<meta name="theme-color" content="#f4f5ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#13140f" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="view"></main>
+<nav id="tabs" aria-label="Điều hướng">
+  <button data-tab="ledger" data-icon="ledger">Sổ</button>
+  <button data-tab="report" data-icon="report">Báo cáo</button>
+  <button class="add" data-act="new" data-icon="plus" aria-label="Thêm khoản mới"></button>
+  <button data-tab="budget" data-icon="budget">Ngân sách</button>
+  <button data-tab="settings" data-icon="settings">Cài đặt</button>
+</nav>
+<dialog id="sheet"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
