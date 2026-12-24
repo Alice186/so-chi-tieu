@@ -110,3 +110,4 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .icons input{position:absolute;opacity:0}.icons label:has(:checked){border-color:var(--accent)}.icons label:has(:focus-visible){outline:2px solid var(--accent)}
 @media(max-height:700px){.cats{max-height:170px}}
 .row:has(.tint)>.num{min-width:112px;text-align:right}
+ol{padding-left:22px;margin:12px 0 16px}ol li{margin:6px 0}

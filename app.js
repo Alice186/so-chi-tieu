@@ -30,20 +30,28 @@ const defaults = () => ({
   ].map(([id, type, e, n]) => ({ id, type, e, n })),
 });
 let S = defaults(), db = null;
-const openDB = () => new Promise((ok, no) => {
+// Safari đôi khi treo hoặc mất kết nối dữ liệu, nhất là khi app vừa ở nền ra: có hạn chờ, rồi mở lại và thử tiếp.
+const limit = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new DOMException('Quá thời gian chờ', 'TimeoutError')), 8000))]);
+const openDB = () => limit(new Promise((ok, no) => {
   const r = indexedDB.open('so-chi-tieu', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('kv');
-  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
-});
-const kvGet = k => new Promise((ok, no) => { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-const kvPut = (k, v) => new Promise((ok, no) => {
-  const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k);
-  t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error);
-});
-const save = () => {
-  const fail = () => toast('Chưa lưu được dữ liệu! Hãy sao lưu trong Cài đặt rồi mở lại app.');
-  try { return kvPut('state', S).catch(fail); } catch { fail(); }
-};
+  r.onsuccess = () => { const d = r.result; d.onclose = () => { if (db === d) db = null; }; ok(r.result); };
+  r.onerror = () => no(r.error);
+}));
+async function withDB(fn) {
+  for (let i = 0; ; i++) {
+    try { db ||= await openDB(); return await limit(fn(db)); }
+    catch (e) { try { db?.close(); } catch { } db = null; if (i === 2) throw e; await new Promise(r => setTimeout(r, 300 * (i + 1))); }
+  }
+}
+const kvGet = k => withDB(d => new Promise((ok, no) => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }));
+const kvPut = (k, v) => withDB(d => new Promise((ok, no) => {
+  const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k);
+  t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error);
+}));
+// Ghi lần lượt từng lần một, để lần thử lại của bản cũ không đè lên bản mới.
+let queue = Promise.resolve();
+const save = () => queue = queue.then(() => kvPut('state', S)).catch(() => toast('Chưa lưu được dữ liệu! Hãy sao lưu trong Cài đặt rồi mở lại app.'));
 const cat = id => S.cats.find(c => c.id === id) || { e: 'dots', n: 'Đã xoá', type: 'e' };
 // Icon nét vẽ có tên trong ICONS; danh mục cũ dùng emoji vẫn hiện được.
 const hue = e => ICONS[e]?.[1] ?? 215;
@@ -249,6 +257,7 @@ async function restore(file) {
 
 /* ---------- Sự kiện ---------- */
 const A = {
+  reload: () => location.reload(),
   // Thêm mục khi đang ghi dở: xong thì quay lại đúng khoản đó.
   addcat: () => { keep(); const d = D; catForm(null, d.type, id => { D = d; D.cat = id; drawTx(); sheet.querySelector('.cats [aria-pressed=true]').scrollIntoView({ block: 'nearest' }); }); },
   theme: id => { S.theme = id; save(); render(); },
@@ -284,17 +293,23 @@ document.addEventListener('input', e => {
   if (e.target.classList.contains('money')) { const n = digits(e.target.value); e.target.value = n ? fmt(n) : ''; }
 });
 document.addEventListener('change', e => { if (e.target.id === 'file' && e.target.files[0]) { restore(e.target.files[0]); e.target.value = ''; } });
-let seen = today();
+let seen = today(), ready = false;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !db) return;
+  if (document.hidden || !ready) return;
   runRules(); if (seen !== today()) { seen = today(); month = seen.slice(0, 7); } if (!sheet.open) render();
 });
 
+const failed = e => {
+  $('#tabs').hidden = true;
+  $('#view').innerHTML = `<h1>Chưa mở được sổ</h1><section class="card pad"><p>${esc(standalone() ? 'iPhone chưa cho app đọc dữ liệu. Các khoản đã ghi không bị xoá.' : 'Safari đang không cho trang này lưu dữ liệu.')}</p>
+  <ol><li>Vào Cài đặt của iPhone, Ứng dụng, Safari, Nâng cao, rồi tắt “Chặn tất cả cookie”.</li><li>Nếu đang ở tab Riêng tư, mở địa chỉ này trong tab thường.</li><li>Bấm Thử lại. Vẫn lỗi thì khởi động lại iPhone.</li></ol>
+  <button class="primary" data-act="reload" style="width:100%">Thử lại</button></section><p class="sub" style="margin:12px 4px">Mã lỗi: ${esc(e?.name || 'Không rõ')}${e?.message ? ', ' + esc(e.message) : ''}</p>`;
+};
 (async () => {
-  try { db = await openDB(); S = upgrade((await kvGet('state')) || S); }
-  catch { $('#view').innerHTML = '<p class="empty">Không mở được dữ liệu. Hãy đóng hẳn app rồi mở lại (đừng dùng tab ẩn danh).</p>'; $('#tabs').hidden = true; return; }
   document.querySelectorAll('#tabs [data-icon]').forEach(b => b.insertAdjacentHTML('afterbegin', svg(UI[b.dataset.icon])));
-  runRules(); render();
-  navigator.storage?.persist?.();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  $('#view').innerHTML = '<p class="empty">Đang mở sổ…</p>';
+  try { S = upgrade((await kvGet('state')) || S); } catch (e) { return failed(e); }
+  ready = true; runRules(); render();
+  navigator.storage?.persist?.();
 })();
